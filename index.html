@@ -4,238 +4,255 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
 <title>Zipok bot</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{
-  --bg:#0b0a1a; --ink:#f3f1ff; --muted:#a49fc8;
-  --v:#7b5cff; --p:#ff5fa2; --c:#3fd0ff;
-  --ok:#4ade80; --warn:#fbbf24; --bad:#ff6b6b;
-  --glass:rgba(255,255,255,.06); --edge:rgba(255,255,255,.11);
-  --ease:cubic-bezier(.2,.85,.2,1);
+  --bg:#000; --s1:#09090e; --s2:#101018; --ink:#f6f5ff; --muted:#85839f;
+  --v:#7b5cff; --p:#ff4f9a; --c:#3fd0ff;
+  --ok:#3ddc84; --warn:#ffb938; --bad:#ff5c6c;
+  --edge:rgba(255,255,255,.08);
+  --ease:cubic-bezier(.22,.9,.24,1); --spring:cubic-bezier(.34,1.4,.64,1);
 }
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg)}
-body{color:var(--ink);font-family:"Onest",system-ui,sans-serif;padding:0 16px calc(110px + env(safe-area-inset-bottom,0px));min-height:100vh}
-.aurora{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
-.aurora i{position:absolute;width:60vmax;height:60vmax;border-radius:50%;filter:blur(80px);opacity:.42;animation:drift 26s ease-in-out infinite alternate}
-.aurora i:nth-child(1){background:var(--v);left:-22vmax;top:-24vmax}
-.aurora i:nth-child(2){background:var(--p);right:-34vmax;top:22vh;opacity:.28;animation-delay:-9s}
-.aurora i:nth-child(3){background:var(--c);left:-14vmax;bottom:-34vmax;opacity:.26;animation-delay:-16s}
-@keyframes drift{to{transform:translate3d(9vmax,6vmax,0) scale(1.15)}}
+html{background:#000}
+body{color:var(--ink);font-family:"Onest",system-ui,sans-serif;padding:0 16px calc(112px + env(safe-area-inset-bottom,0px));min-height:100vh;overflow-x:hidden}
 
-header{padding:calc(18px + env(safe-area-inset-top,0px)) 0 14px;display:flex;align-items:center;gap:14px}
-.logo{width:46px;height:46px;border-radius:15px;background:linear-gradient(135deg,var(--v),var(--p));
-  display:grid;place-items:center;font:800 22px "Unbounded",sans-serif;box-shadow:0 8px 28px rgba(123,92,255,.45)}
-h1{font:800 22px/1.1 "Unbounded",sans-serif;letter-spacing:-.01em}
-#sub{color:var(--muted);font-size:14px;margin-top:5px}
+/* фон: чистый чёрный + едва заметное свечение и точечная сетка */
+.bg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:#000}
+.bg::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);
+  background-size:24px 24px;-webkit-mask-image:linear-gradient(#000,transparent 55%);mask-image:linear-gradient(#000,transparent 55%)}
+.bg i{position:absolute;border-radius:50%;filter:blur(90px);animation:float 28s ease-in-out infinite alternate}
+.bg i:nth-child(1){width:70vmax;height:70vmax;left:-35vmax;top:-45vmax;background:var(--v);opacity:.2}
+.bg i:nth-child(2){width:60vmax;height:60vmax;right:-40vmax;bottom:-35vmax;background:var(--p);opacity:.12;animation-delay:-12s}
+@keyframes float{to{transform:translate3d(6vmax,5vmax,0) scale(1.12)}}
+
+header{padding:calc(18px + env(safe-area-inset-top,0px)) 0 16px;display:flex;align-items:center;gap:14px}
+.logo{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(var(--s1),var(--s1)) padding-box,linear-gradient(135deg,var(--v),var(--p)) border-box;border:1.5px solid transparent;
+  box-shadow:0 0 30px rgba(123,92,255,.35)}
+h1{font:700 21px/1.1 "Unbounded",sans-serif;letter-spacing:-.01em}
+#sub{color:var(--muted);font-size:14px;margin-top:5px;transition:opacity .3s}
 
 section{display:none}
-section.on{display:block;animation:in .5s var(--ease)}
-@keyframes in{from{opacity:0;transform:translateY(14px)}}
+section.on{display:block;animation:fade .45s var(--ease)}
+@keyframes fade{from{opacity:0}}
+.on .list>*,.on .stagger>*{animation:rise .65s var(--ease) both;animation-delay:calc(var(--i,0)*55ms)}
+@keyframes rise{from{opacity:0;transform:translate3d(calc(var(--dir,0)*22px),16px,0) scale(.97)}}
 
-.glass{background:var(--glass);border:1px solid var(--edge);border-radius:20px;
-  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 .list{display:grid;gap:10px}
-.item{display:flex;align-items:center;gap:14px;padding:14px;transition:transform .25s var(--ease)}
-.item:active{transform:scale(.98)}
-.ico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:26px;flex:none;
-  background:linear-gradient(135deg,rgba(123,92,255,.35),rgba(255,95,162,.25));border:1px solid var(--edge)}
+.na>*{animation:none!important}
+.card,.item,.hero,.news,details{background:linear-gradient(var(--s1),var(--s1)) padding-box,linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 45%,rgba(255,255,255,.07)) border-box;
+  border:1px solid transparent;border-radius:20px}
+.item{display:flex;align-items:center;gap:14px;padding:14px;transition:transform .35s var(--spring)}
+.item:active{transform:scale(.975)}
+.ico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;flex:none;font:700 15px "Unbounded",sans-serif;letter-spacing:.04em;
+  background:var(--s2);border:1px solid var(--edge);color:transparent;background-clip:padding-box;position:relative}
+.ico span{background:linear-gradient(135deg,#fff,#b9a8ff 60%,var(--p));-webkit-background-clip:text;background-clip:text;color:transparent}
 .t{flex:1;min-width:0}
-.t b{display:block;font-size:17px}
-.t small{color:var(--muted);font-size:13px}
+.t b{display:block;font-size:17px;font-weight:700}
+.t small{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:7px;margin-top:3px}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor;animation:pulse 2.4s ease-in-out infinite;flex:none}
+.dot.ok,.pill.ok{color:var(--ok)}.dot.upd,.pill.upd{color:var(--warn)}.dot.off,.pill.off{color:var(--bad)}
+@keyframes pulse{50%{opacity:.4;transform:scale(.75)}}
+
 button{font:inherit;color:inherit;cursor:pointer}
-.btn{border:0;border-radius:13px;padding:11px 17px;font-weight:700;font-size:14px;color:#fff;
-  background:linear-gradient(135deg,var(--v),var(--p));box-shadow:0 6px 20px rgba(123,92,255,.4);
-  transition:transform .2s var(--ease),box-shadow .2s}
-.btn:active{transform:scale(.94);box-shadow:0 2px 8px rgba(123,92,255,.4)}
-.btn:disabled{background:var(--glass);box-shadow:none;color:var(--muted);border:1px solid var(--edge);cursor:default}
-.btn.big{width:100%;padding:16px;font-size:16px;border-radius:16px}
-.btn.ghost{background:var(--glass);box-shadow:none;border:1px solid var(--edge)}
-button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.btn{position:relative;overflow:hidden;border:0;border-radius:14px;padding:11px 18px;font-weight:700;font-size:14px;color:#fff;
+  background:linear-gradient(135deg,var(--v),var(--p));box-shadow:0 8px 24px rgba(123,92,255,.35);
+  transition:transform .3s var(--spring),box-shadow .3s,filter .3s}
+.btn:active{transform:scale(.93);filter:brightness(1.15);box-shadow:0 3px 10px rgba(123,92,255,.4)}
+.btn.big{width:100%;padding:17px;font-size:16px;border-radius:18px}
+.btn.ghost{background:var(--s1);box-shadow:none;border:1px solid var(--edge);color:var(--ink)}
+.btn:disabled{background:var(--s2);box-shadow:none;color:var(--muted);border:1px solid var(--edge);cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+.share{margin-top:14px}
 
-input,textarea{width:100%;background:var(--glass);color:var(--ink);border:1px solid var(--edge);border-radius:16px;
-  padding:14px 16px;font:inherit;font-size:16px;transition:border-color .25s,background .25s}
-input:focus,textarea:focus{border-color:var(--v);background:rgba(255,255,255,.09)}
-input::placeholder,textarea::placeholder{color:var(--muted)}
-#search{margin-bottom:12px}
-textarea{min-height:140px;resize:vertical;line-height:1.45}
-.empty{color:var(--muted);text-align:center;padding:28px 8px}
+.hero{padding:16px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 140% at 0% 0%,rgba(123,92,255,.22),transparent 55%);pointer-events:none}
+.hero b{font:700 24px "Unbounded",sans-serif}
+.hero small{display:block;color:var(--muted);font-size:13px;margin-top:4px}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;padding:7px 12px;border-radius:999px;background:var(--s2);border:1px solid var(--edge);white-space:nowrap;position:relative;z-index:1}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor;animation:pulse 2.4s ease-in-out infinite}
 
-.pill{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;padding:6px 11px;border-radius:999px;
-  background:rgba(255,255,255,.07);border:1px solid var(--edge);white-space:nowrap}
-.pill::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;animation:pulse 2.2s ease-in-out infinite}
-.pill.ok{color:var(--ok)}.pill.upd{color:var(--warn)}.pill.off{color:var(--bad)}
-@keyframes pulse{50%{opacity:.35;transform:scale(.7)}}
+input{width:100%;background:var(--s1);color:var(--ink);border:1px solid var(--edge);border-radius:16px;padding:14px 16px;font:inherit;font-size:16px;margin-bottom:12px;transition:border-color .3s,box-shadow .3s}
+input:focus{border-color:var(--v);box-shadow:0 0 0 4px rgba(123,92,255,.18);outline:0}
+input::placeholder{color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:34px 8px}
 
 .news{padding:16px;margin-bottom:10px}
 .news time{color:var(--c);font-size:13px;font-weight:700}
 .news b{display:block;font-size:17px;margin:4px 0 6px}
-.news.warn{border-color:rgba(255,107,107,.5);background:linear-gradient(135deg,rgba(255,107,107,.16),rgba(255,95,162,.08))}
+.news p{color:var(--muted);line-height:1.5;font-size:15px}
+.news.warn{background:linear-gradient(135deg,#1a0a0e,#0d0709) padding-box,linear-gradient(145deg,rgba(255,92,108,.7),rgba(255,92,108,.1)) border-box}
 .news.warn time{color:var(--bad)}
 .news.warn b::before{content:"⚠️ "}
-.news p{color:var(--muted);line-height:1.5;font-size:15px}
+.stars{color:var(--warn)!important;letter-spacing:2px}
 
-details{padding:0;margin-bottom:10px;overflow:hidden}
-summary{list-style:none;padding:16px 18px;font-weight:700;display:flex;justify-content:space-between;gap:12px;cursor:pointer}
+details{margin-bottom:10px;overflow:hidden}
+summary{list-style:none;padding:17px 18px;font-weight:700;display:flex;justify-content:space-between;gap:12px;cursor:pointer}
 summary::-webkit-details-marker{display:none}
-summary::after{content:"+";font-size:22px;line-height:1;color:var(--c);transition:transform .35s var(--ease)}
+summary::after{content:"+";font-size:22px;line-height:1;color:var(--c);transition:transform .45s var(--spring)}
 details[open] summary::after{transform:rotate(135deg)}
-details p{padding:0 18px 16px;color:var(--muted);line-height:1.55;font-size:15px}
-details[open] p{animation:in .4s var(--ease)}
+details p{padding:0 18px 17px;color:var(--muted);line-height:1.55;font-size:15px}
+details[open] p{animation:fade .5s var(--ease)}
 
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
-.chip{border:1px solid var(--edge);background:var(--glass);border-radius:999px;padding:8px 13px;font-size:14px;transition:background .2s,transform .2s var(--ease)}
-.chip:active{transform:scale(.94);background:rgba(123,92,255,.3)}
-.hint{color:var(--muted);font-size:13px;margin:10px 2px 14px;line-height:1.45}
-.msg{margin-top:12px;font-size:14px;min-height:20px;color:var(--ok)}
-.msg.err{color:var(--bad)}
-.share{margin-top:14px}
+/* скелетон */
+.sk .ico,.sk .t i{background:linear-gradient(90deg,#0d0d14 25%,#1b1b28 50%,#0d0d14 75%);background-size:300% 100%;animation:sh 1.5s linear infinite;border-color:transparent}
+.sk .t i{display:block;height:12px;border-radius:6px;margin:6px 0;width:60%}.sk .t i+i{width:35%}
+@keyframes sh{to{background-position:-300% 0}}
 
-nav{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;padding:6px;border-radius:24px;
-  background:rgba(20,18,44,.72);border:1px solid var(--edge);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);
-  box-shadow:0 14px 40px rgba(0,0,0,.45)}
-nav .glow{position:absolute;top:6px;bottom:6px;left:0;border-radius:18px;background:linear-gradient(135deg,rgba(123,92,255,.55),rgba(255,95,162,.4));
-  transition:transform .5s var(--ease),width .5s var(--ease)}
-nav button{position:relative;flex:1;background:none;border:0;display:grid;justify-items:center;gap:2px;padding:9px 2px;
+nav{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;padding:6px;border-radius:26px;
+  background:rgba(8,8,12,.78);border:1px solid var(--edge);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);
+  box-shadow:0 16px 44px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.05);z-index:5}
+nav .glow{position:absolute;top:6px;bottom:6px;left:0;border-radius:20px;background:linear-gradient(135deg,rgba(123,92,255,.55),rgba(255,79,154,.4));
+  box-shadow:0 0 24px rgba(123,92,255,.4);transition:transform .55s var(--spring),width .55s var(--spring)}
+nav button{position:relative;flex:1;background:none;border:0;display:grid;justify-items:center;gap:3px;padding:10px 2px 9px;
   font-size:10px;font-weight:700;color:var(--muted);transition:color .3s}
-nav button span{font-size:20px;transition:transform .4s var(--ease)}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .5s var(--spring)}
 nav button[aria-selected="true"]{color:#fff}
-nav button[aria-selected="true"] span{transform:translateY(-2px) scale(1.12)}
+nav button[aria-selected="true"] svg{transform:translateY(-1px) scale(1.15)}
 
-@media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
-}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="bg" aria-hidden="true"><i></i><i></i></div>
 
 <header>
-  <div class="logo">Z</div>
+  <div class="logo"><svg width="26" height="26" viewBox="0 0 26 26" fill="none"><path d="M13 2l11 11-11 11L2 13z" stroke="#fff" stroke-width="1.8"/><path d="M13 8l5 5-5 5-5-5z" fill="url(#g)"/><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#a995ff"/></linearGradient></defs></svg></div>
   <div><h1>Zipok bot</h1><p id="sub"></p></div>
 </header>
 
 <section id="cheats" class="on">
+  <div class="hero" id="hero"></div>
   <input id="search" type="search" placeholder="Поиск" aria-label="Поиск">
   <div class="list" id="list"></div>
   <button class="btn ghost big share" id="share" type="button">Поделиться ботом</button>
 </section>
-
 <section id="status"><div class="list" id="stlist"></div></section>
-
-<section id="news"><div id="newslist"></div></section>
-
-<section id="reviews"><div id="revlist"></div><button class="btn big" id="addreview" type="button">Оставить отзыв в боте</button></section>
-
-<section id="faq"><div id="faqlist"></div></section>
-
+<section id="news"><div class="stagger" id="newslist"></div></section>
+<section id="reviews"><div id="revhead"></div><div class="stagger" id="revlist"></div><button class="btn big" id="addreview" type="button" style="margin-top:6px">Оставить отзыв в боте</button></section>
+<section id="faq"><div class="stagger" id="faqlist"></div></section>
 <section id="help">
-  <div class="news glass"><b>Нужна помощь?</b><p>Напишите в боте. Сообщение придёт владельцу, а ответ вы получите там же, в чате.</p></div>
+  <div class="news"><b>Нужна помощь?</b><p>Напишите в боте. Сообщение придёт владельцу, а ответ вы получите там же, в чате.</p></div>
   <button class="btn big" id="askhelp" type="button">Написать в боте</button>
 </section>
 
 <nav role="tablist" id="nav"><div class="glow" id="glow"></div></nav>
 
 <script>
-// ============ НАСТРОЙКИ (меняйте тут) ============
-const OWNER = "shinukew";        // ваш юзернейм без @
-const BOT   = "Zipoks_bot";      // юзернейм бота без @
+// ============ НАСТРОЙКИ ============
+const OWNER = "shinukew";
+const BOT   = "Zipoks_bot";
+const API   = "";   // пусто = сайт лежит на том же сервере, что и бот
 
-// status: ok = Работает, upd = Обновляется, off = Отключён
-// Меняйте статус и дату честно: это видят покупатели.
 const CHEATS = [
-  {name:"Focus",     e:"🎯", status:"ok", date:"13 дек"},
-  {name:"Hidden",    e:"👻", status:"off", date:"13 дек"},
-  {name:"RootCheat", e:"🛠️", status:"ok", date:"13 дек"},
-  {name:"Zone",      e:"🗺️", status:"ok", date:"13 дек"}
+  {name:"Focus",     tag:"FC", status:"ok",  date:"—"},
+  {name:"Hidden",    tag:"HD", status:"off", date:"—"},
+  {name:"RootCheat", tag:"RC", status:"ok",  date:"—"},
+  {name:"Zone",      tag:"ZN", status:"ok",  date:"—"}
 ];
-
-const NEWS = [
-  {d:"13 дек", t:"Важно", b:"Во всех читах не используйте фаст лут, иначе бан.", warn:true},
-  {d:"13 дек", t:"Hidden временно не работает", b:"Чит Hidden пока не работает. Как только заработает, статус изменится во вкладке «Статус»."},
-  {d:"13 дек", t:"Открытие Zipok bot", b:"Выберите нужный чит во вкладке «Читы» и нажмите «Скачать»: откроется чат с владельцем."}
-];
-
+const NEWS = [], REVIEWS = [];
 const FAQ = [
   {q:"Как получить чит?", a:"Откройте вкладку «Читы», найдите нужный и нажмите «Скачать». Откроется чат с владельцем с готовым сообщением. Нажмите «Отправить»."},
   {q:"Как узнать, что чит обновился?", a:"Следите за вкладками «Статус» и «Новости». Там видно, когда чит обновляли в последний раз."},
   {q:"Мне не ответили. Что делать?", a:"Напишите во вкладке «Помощь». Владелец отвечает, когда бывает в сети."},
   {q:"Можно ли пользоваться на нескольких устройствах?", a:"Уточните у владельца через «Помощь»."}
 ];
-
-const API = "";   // пусто = сайт лежит на том же сервере, что и бот
-const REVIEWS = [];
-const SUBS = {cheats:"Выберите и нажмите «Скачать»", status:"Актуальное состояние читов", news:"Что нового", reviews:"Отзывы покупателей", faq:"Частые вопросы", help:"Напишите нам"};
-const TABS = [["cheats","🎮","Читы"],["status","📡","Статус"],["news","📰","Новости"],["reviews","⭐","Отзывы"],["faq","❓","FAQ"],["help","💬","Помощь"]];
+const SUBS = {cheats:"Выберите и нажмите «Скачать»", status:"Актуальное состояние", news:"Что нового", reviews:"Отзывы покупателей", faq:"Частые вопросы", help:"Напишите нам"};
+const I = {
+  cheats:'<rect x="2" y="6" width="20" height="12" rx="6"/><path d="M7 12h4M9 10v4M15.5 11.5h.01M18 13h.01"/>',
+  status:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  news:'<path d="M4 5h16M4 10h16M4 15h10M4 20h7"/>',
+  reviews:'<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>',
+  faq:'<circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.3a2.6 2.6 0 1 1 3.6 2.4c-.7.4-1.1 1-1.1 1.8M12 17h.01"/>',
+  help:'<path d="M21 12a8.5 8.5 0 0 1-12.2 7.6L3 21l1.5-5.6A8.5 8.5 0 1 1 21 12z"/>'
+};
+const TABS = [["cheats","Читы"],["status","Статус"],["news","Новости"],["reviews","Отзывы"],["faq","FAQ"],["help","Помощь"]];
 const ST = {ok:"Работает", upd:"Обновляется", off:"Отключён"};
-// ================================================
+// ===================================
 
 const tg = window.Telegram && Telegram.WebApp;
-if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor("#0b0a1a"); tg.setBackgroundColor && tg.setBackgroundColor("#0b0a1a"); } catch(e){} }
+if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor("#000000"); tg.setBackgroundColor && tg.setBackgroundColor("#000000"); } catch(e){} }
 const $ = id => document.getElementById(id);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const tap = () => { try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred("light"); } catch(e){} };
+const stagger = el => [...el.children].forEach((c,i) => c.style.setProperty("--i", i));
+let loaded = false, cur = "cheats";
 
 function openLink(url){ if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank"); }
 function openChat(text){ openLink("https://t.me/" + OWNER + "?text=" + encodeURIComponent(text)); }
 
-// ----- Читы
+const skel = n => Array(n).fill('<div class="item sk"><div class="ico"></div><div class="t"><i></i><i></i></div></div>').join("");
+
+function renderHero(){
+  const ok = CHEATS.filter(c => c.status === "ok").length;
+  $("hero").innerHTML = `<div style="position:relative;z-index:1"><b>${loaded ? ok + " из " + CHEATS.length : "…"}</b><small>читов работают сейчас</small></div>` +
+    (loaded ? `<span class="pill ${ok === CHEATS.length ? "ok" : ok ? "upd" : "off"}">${ok === CHEATS.length ? "Всё в норме" : ok ? "Есть нюансы" : "Недоступно"}</span>` : "");
+}
 function renderCheats(){
+  renderHero();
+  if (!loaded){ $("list").innerHTML = skel(4); return; }
   const f = $("search").value.trim().toLowerCase();
   const rows = CHEATS.map((c,i) => ({c,i})).filter(x => x.c.name.toLowerCase().includes(f));
   $("list").innerHTML = rows.length ? rows.map(({c,i}) => `
-    <div class="item glass">
-      <div class="ico">${c.e}</div>
-      <div class="t"><b>${c.name}</b><small>${ST[c.status]}</small></div>
+    <div class="item">
+      <div class="ico"><span>${c.tag}</span></div>
+      <div class="t"><b>${c.name}</b><small><i class="dot ${c.status}"></i>${ST[c.status] || ""}</small></div>
       ${c.status === "off" ? '<button class="btn" type="button" disabled>Недоступен</button>' : `<button class="btn" type="button" data-cheat="${i}">Скачать</button>`}
     </div>`).join("") : '<div class="empty">Ничего не найдено</div>';
+  stagger($("list"));
 }
-
-// ----- Статус, новости, отзывы
-const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function renderStatus(){
-  $("stlist").innerHTML = CHEATS.map(c => `
-    <div class="item glass">
-      <div class="ico">${c.e}</div>
+  $("stlist").innerHTML = loaded ? CHEATS.map(c => `
+    <div class="item">
+      <div class="ico"><span>${c.tag}</span></div>
       <div class="t"><b>${c.name}</b><small>Обновлён: ${esc(c.date)}</small></div>
       <span class="pill ${c.status}">${ST[c.status] || ""}</span>
-    </div>`).join("");
+    </div>`).join("") : skel(4);
+  stagger($("stlist"));
 }
 function renderNews(){
-  $("newslist").innerHTML = NEWS.length ? NEWS.map(n => `<article class="news glass${n.warn ? ' warn' : ''}"><time>${esc(n.d)}</time><b>${esc(n.t)}</b><p>${esc(n.b)}</p></article>`).join("") : '<div class="empty">Пока новостей нет</div>';
+  $("newslist").innerHTML = NEWS.length ? NEWS.map(n => `<article class="news${n.warn ? " warn" : ""}"><time>${esc(n.d)}</time><b>${esc(n.t)}</b><p>${esc(n.b)}</p></article>`).join("") : `<div class="empty">${loaded ? "Пока новостей нет" : "Загружаем…"}</div>`;
+  stagger($("newslist"));
 }
 function renderReviews(){
-  $("revlist").innerHTML = REVIEWS.length ? REVIEWS.map(r => `<article class="news glass"><time style="color:var(--warn)">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)} · ${esc(r.d)}</time><b>${esc(r.name)}</b><p>${esc(r.text)}</p></article>`).join("") : '<div class="empty">Отзывов пока нет. Станьте первым!</div>';
+  const n = REVIEWS.length, avg = n ? REVIEWS.reduce((s,r) => s + r.rating, 0) / n : 0;
+  $("revhead").innerHTML = n ? `<div class="hero"><div style="position:relative;z-index:1"><b>${avg.toFixed(1)} ★</b><small>${n} ${n % 10 === 1 && n % 100 !== 11 ? "отзыв" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? "отзыва" : "отзывов"}</small></div></div>` : "";
+  $("revlist").innerHTML = n ? REVIEWS.map(r => `<article class="news"><time class="stars">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}</time> <time> · ${esc(r.d)}</time><b>${esc(r.name)}</b><p>${esc(r.text)}</p></article>`).join("") : `<div class="empty">${loaded ? "Отзывов пока нет. Станьте первым!" : "Загружаем…"}</div>`;
+  stagger($("revlist"));
 }
+function renderAll(){ renderCheats(); renderStatus(); renderNews(); renderReviews(); }
+
 async function loadData(){
   try{
     const r = await fetch(API + "/api/data", {cache:"no-store"});
-    if (!r.ok) return;
-    const d = await r.json();
-    (d.cheats || []).forEach(x => { const c = CHEATS.find(y => y.name === x.name); if (c){ c.status = x.status; c.date = x.date; } });
-    if (d.news) NEWS.splice(0, NEWS.length, ...d.news);
-    REVIEWS.splice(0, REVIEWS.length, ...(d.reviews || []));
+    if (r.ok){
+      const d = await r.json();
+      (d.cheats || []).forEach(x => { const c = CHEATS.find(y => y.name === x.name); if (c){ c.status = x.status; c.date = x.date; } });
+      NEWS.splice(0, NEWS.length, ...(d.news || []));
+      REVIEWS.splice(0, REVIEWS.length, ...(d.reviews || []));
+    }
   }catch(e){}
-  renderCheats(); renderStatus(); renderNews(); renderReviews();
+  loaded = true; renderAll();
 }
 
-// ----- Новости, FAQ, чипы
-$("faqlist").innerHTML = FAQ.map(x => `<details class="glass"><summary>${x.q}</summary><p>${x.a}</p></details>`).join("");
+$("faqlist").innerHTML = FAQ.map(x => `<details><summary>${x.q}</summary><p>${x.a}</p></details>`).join("");
+stagger($("faqlist"));
 
-// ----- Навигация с плавной «плашкой»
 $("nav").insertAdjacentHTML("beforeend", TABS.map(t =>
-  `<button type="button" role="tab" data-tab="${t[0]}" aria-selected="false"><span>${t[1]}</span>${t[2]}</button>`).join(""));
+  `<button type="button" role="tab" data-tab="${t[0]}" aria-selected="false"><svg viewBox="0 0 24 24">${I[t[0]]}</svg>${t[1]}</button>`).join(""));
 
 function show(tab){
+  const order = TABS.map(t => t[0]);
+  document.documentElement.style.setProperty("--dir", Math.sign(order.indexOf(tab) - order.indexOf(cur)));
+  cur = tab;
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
   let active;
-  document.querySelectorAll("nav button").forEach(b => {
-    const on = b.dataset.tab === tab;
-    b.setAttribute("aria-selected", on);
-    if (on) active = b;
-  });
+  document.querySelectorAll("nav button").forEach(b => { const on = b.dataset.tab === tab; b.setAttribute("aria-selected", on); if (on) active = b; });
   $("glow").style.width = active.offsetWidth + "px";
   $("glow").style.transform = "translateX(" + active.offsetLeft + "px)";
   $("sub").textContent = SUBS[tab];
@@ -251,12 +268,14 @@ document.addEventListener("click", e => {
   else if (b.id === "addreview") openLink("https://t.me/" + BOT + "?start=review");
   else if (b.id === "share") openLink("https://t.me/share/url?url=" + encodeURIComponent("https://t.me/" + BOT) + "&text=" + encodeURIComponent("Zipok bot"));
 });
-$("search").addEventListener("input", renderCheats);
-window.addEventListener("resize", () => show(document.querySelector("section.on").id));
+$("search").addEventListener("input", () => { $("list").classList.add("na"); renderCheats(); });
+window.addEventListener("resize", () => show(cur));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadData(); });
 
-renderCheats(); renderStatus(); renderNews(); renderReviews();
+renderAll();
 requestAnimationFrame(() => show("cheats"));
 loadData();
+setTimeout(() => { if (!loaded){ loaded = true; renderAll(); } }, 3000);
 </script>
 </body>
 </html>

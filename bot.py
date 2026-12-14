@@ -1,15 +1,17 @@
-import os, re, sqlite3, asyncio
+import os, re, asyncio
 from datetime import datetime
+import psycopg
+from psycopg.rows import dict_row
 from aiohttp import web
 from telegram import Update, InlineKeyboardButton as B, InlineKeyboardMarkup as M, WebAppInfo
 from telegram.ext import (Application, CommandHandler, MessageHandler,
                           CallbackQueryHandler, ContextTypes, filters)
 
 TOKEN = os.environ["BOT_TOKEN"]
-ADMIN = int(os.environ["ADMIN_ID"])           # ваш числовой Telegram ID
-URL = os.environ.get("WEBAPP_URL", "")        # адрес, где лежит сайт (этот же сервер)
+ADMIN = int(os.environ["ADMIN_ID"])             # ваш числовой Telegram ID
+DATABASE_URL = os.environ["DATABASE_URL"]       # строка подключения из Neon
+URL = os.environ.get("WEBAPP_URL", "")
 PORT = int(os.environ.get("PORT", 8080))
-DB = os.environ.get("DB_PATH", "zipok.db")
 
 ST = {"ok": "Работает", "upd": "Обновляется", "off": "Отключён"}
 MON = "янв фев мар апр мая июн июл авг сен окт ноя дек".split()
@@ -20,20 +22,39 @@ def today():
     return f"{n.day} {MON[n.month - 1]}"
 
 
-db = sqlite3.connect(DB, check_same_thread=False)
-db.row_factory = sqlite3.Row
-db.executescript("""
-create table if not exists cheats(name text primary key, status text, date text);
-create table if not exists news(id integer primary key autoincrement, d text, t text, b text, warn int default 0);
-create table if not exists reviews(id integer primary key autoincrement, uid int, name text, rating int, text text, d text);
-""")
-if not db.execute("select 1 from cheats").fetchone():
-    for n, s in [("Focus", "ok"), ("Hidden", "off"), ("RootCheat", "ok"), ("Zone", "ok")]:
-        db.execute("insert into cheats values(?,?,?)", (n, s, today()))
-    db.execute("insert into news(d,t,b,warn) values(?,?,?,0)", (today(), "Открытие Zipok bot", "Выберите нужный чит во вкладке «Читы» и нажмите «Скачать»."))
-    db.execute("insert into news(d,t,b,warn) values(?,?,?,0)", (today(), "Hidden временно не работает", "Как только заработает, статус изменится во вкладке «Статус»."))
-    db.execute("insert into news(d,t,b,warn) values(?,?,?,1)", (today(), "Важно", "Во всех читах не используйте фаст лут, иначе бан."))
-    db.commit()
+# ---------- база (Postgres) ----------
+def q(sql, args=(), mode=None):
+    with psycopg.connect(DATABASE_URL, autocommit=True, row_factory=dict_row, connect_timeout=30) as con:
+        cur = con.execute(sql, args)
+        if mode == "one":
+            return cur.fetchone()
+        if mode == "all":
+            return cur.fetchall()
+
+
+async def aq(sql, args=(), mode=None):
+    return await asyncio.to_thread(q, sql, args, mode)
+
+
+def load_all():
+    with psycopg.connect(DATABASE_URL, autocommit=True, row_factory=dict_row, connect_timeout=30) as con:
+        return {
+            "cheats": con.execute("select name,status,date from cheats").fetchall(),
+            "news": con.execute("select d,t,b,warn from news order by id desc limit 20").fetchall(),
+            "reviews": con.execute("select name,rating,text,d from reviews order by id desc limit 50").fetchall(),
+        }
+
+
+def setup():
+    q("create table if not exists cheats(name text primary key, status text, date text)")
+    q("create table if not exists news(id serial primary key, d text, t text, b text, warn integer default 0)")
+    q("create table if not exists reviews(id serial primary key, uid bigint, name text, rating integer, text text, d text)")
+    if not q("select 1 as x from cheats", mode="one"):
+        for n, s in [("Focus", "ok"), ("Hidden", "off"), ("RootCheat", "ok"), ("Zone", "ok")]:
+            q("insert into cheats values(%s,%s,%s)", (n, s, today()))
+        q("insert into news(d,t,b,warn) values(%s,%s,%s,0)", (today(), "Открытие Zipok bot", "Выберите нужный чит во вкладке «Читы» и нажмите «Скачать»."))
+        q("insert into news(d,t,b,warn) values(%s,%s,%s,0)", (today(), "Hidden временно не работает", "Как только заработает, статус изменится во вкладке «Статус»."))
+        q("insert into news(d,t,b,warn) values(%s,%s,%s,1)", (today(), "Важно", "Во всех читах не используйте фаст лут, иначе бан."))
 
 
 # ---------- меню и пользовательские сценарии ----------
@@ -70,21 +91,20 @@ async def my_id(u: Update, c: ContextTypes.DEFAULT_TYPE):
 
 
 async def buttons(u: Update, c: ContextTypes.DEFAULT_TYPE):
-    q = u.callback_query
-    await q.answer()
-    if q.data == "help":
-        await ask_help(q.message, c)
-    elif q.data == "review":
-        await ask_review(q.message, c)
-    elif q.data.startswith("rate:"):
-        c.user_data["rating"] = int(q.data[5:])
+    qy = u.callback_query
+    await qy.answer()
+    if qy.data == "help":
+        await ask_help(qy.message, c)
+    elif qy.data == "review":
+        await ask_review(qy.message, c)
+    elif qy.data.startswith("rate:"):
+        c.user_data["rating"] = int(qy.data[5:])
         c.user_data["mode"] = "review"
-        await q.message.reply_text("Теперь напишите текст отзыва одним сообщением.")
+        await qy.message.reply_text("Теперь напишите текст отзыва одним сообщением.")
 
 
 async def text(u: Update, c: ContextTypes.DEFAULT_TYPE):
     m, user = u.message, u.effective_user
-    # админ отвечает реплаем на заявку -> ответ уходит пользователю
     if user.id == ADMIN and m.reply_to_message:
         t = re.search(r"\(#(\d+)\)", m.reply_to_message.text or "")
         if t:
@@ -98,9 +118,8 @@ async def text(u: Update, c: ContextTypes.DEFAULT_TYPE):
     elif mode == "review":
         rating = c.user_data.pop("rating", 5)
         c.user_data.pop("mode")
-        db.execute("insert into reviews(uid,name,rating,text,d) values(?,?,?,?,?)",
-                   (user.id, user.first_name, rating, m.text[:500], today()))
-        db.commit()
+        await aq("insert into reviews(uid,name,rating,text,d) values(%s,%s,%s,%s,%s)",
+                 (user.id, user.first_name, rating, m.text[:500], today()))
         await m.reply_text("Спасибо за отзыв! Он появится во вкладке «Отзывы» ✅")
         await c.bot.send_message(ADMIN, f"Новый отзыв {rating}⭐ от {user.first_name}:\n{m.text}")
     else:
@@ -119,12 +138,11 @@ def admin(f):
 async def status(u, c):
     if len(c.args) != 2 or c.args[1] not in ST:
         return await u.message.reply_text("Формат: /status имя ok|upd|off\nПример: /status hidden ok")
-    row = db.execute("select name from cheats where lower(name)=?", (c.args[0].lower(),)).fetchone()
+    row = await aq("select name from cheats where lower(name)=%s", (c.args[0].lower(),), "one")
     if not row:
-        names = ", ".join(r["name"] for r in db.execute("select name from cheats"))
+        names = ", ".join(r["name"] for r in await aq("select name from cheats", mode="all"))
         return await u.message.reply_text("Нет такого чита. Есть: " + names)
-    db.execute("update cheats set status=?, date=? where name=?", (c.args[1], today(), row["name"]))
-    db.commit()
+    await aq("update cheats set status=%s, date=%s where name=%s", (c.args[1], today(), row["name"]))
     await u.message.reply_text(f"{row['name']}: {ST[c.args[1]]} ✅")
 
 
@@ -132,8 +150,7 @@ async def add_news(u, c, warn):
     t = " ".join(c.args).strip()
     if not t:
         return await u.message.reply_text("Напишите текст после команды.")
-    db.execute("insert into news(d,t,b,warn) values(?,?,?,?)", (today(), "Важно" if warn else "Новость", t, warn))
-    db.commit()
+    await aq("insert into news(d,t,b,warn) values(%s,%s,%s,%s)", (today(), "Важно" if warn else "Новость", t, warn))
     await u.message.reply_text("Добавлено ✅")
 
 
@@ -141,7 +158,7 @@ async def add_news(u, c, warn):
 async def news(u, c):
     if c.args:
         return await add_news(u, c, 0)
-    rows = db.execute("select id,t,b from news order by id desc limit 15").fetchall()
+    rows = await aq("select id,t,b from news order by id desc limit 15", mode="all")
     await u.message.reply_text("\n".join(f"{r['id']}. {r['t']}: {r['b'][:60]}" for r in rows) + "\n\nУдалить: /delnews номер")
 
 
@@ -153,14 +170,13 @@ async def important(u, c):
 @admin
 async def delnews(u, c):
     if c.args and c.args[0].isdigit():
-        db.execute("delete from news where id=?", (int(c.args[0]),))
-        db.commit()
+        await aq("delete from news where id=%s", (int(c.args[0]),))
         await u.message.reply_text("Удалено ✅")
 
 
 @admin
 async def reviews_list(u, c):
-    rows = db.execute("select id,name,rating,text from reviews order by id desc limit 15").fetchall()
+    rows = await aq("select id,name,rating,text from reviews order by id desc limit 15", mode="all")
     msg = "\n".join(f"{r['id']}. {r['rating']}⭐ {r['name']}: {r['text'][:60]}" for r in rows) or "Отзывов пока нет."
     await u.message.reply_text(msg + "\n\nУдалить: /delreview номер")
 
@@ -168,8 +184,7 @@ async def reviews_list(u, c):
 @admin
 async def delreview(u, c):
     if c.args and c.args[0].isdigit():
-        db.execute("delete from reviews where id=?", (int(c.args[0]),))
-        db.commit()
+        await aq("delete from reviews where id=%s", (int(c.args[0]),))
         await u.message.reply_text("Удалено ✅")
 
 
@@ -185,13 +200,13 @@ async def admin_help(u, c):
         "Заявки: отвечайте реплаем на сообщение с заявкой.")
 
 
-# ---------- API и сайт для мини-приложения ----------
+# ---------- API и сайт ----------
 async def api(request):
-    data = {
-        "cheats": [dict(r) for r in db.execute("select name,status,date from cheats")],
-        "news": [dict(r) for r in db.execute("select d,t,b,warn from news order by id desc limit 20")],
-        "reviews": [dict(r) for r in db.execute("select name,rating,text,d from reviews order by id desc limit 50")],
-    }
+    try:
+        data = await asyncio.to_thread(load_all)
+    except Exception as e:
+        print("DB error:", e)
+        return web.json_response({"error": "db"}, status=503, headers={"Access-Control-Allow-Origin": "*"})
     return web.json_response(data, headers={"Access-Control-Allow-Origin": "*", "Cache-Control": "no-store"})
 
 
@@ -203,6 +218,7 @@ async def index(request):
 
 
 async def main():
+    await asyncio.to_thread(setup)
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("id", my_id))
