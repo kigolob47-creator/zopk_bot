@@ -196,7 +196,10 @@ async def api(request):
 
 
 async def index(request):
-    return web.FileResponse(os.path.join(os.path.dirname(__file__), "index.html"))
+    path = os.path.join(os.path.dirname(__file__), "index.html")
+    with open(path, encoding="utf-8") as f:
+        html = f.read()
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 async def main():
