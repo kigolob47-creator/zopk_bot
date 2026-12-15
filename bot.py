@@ -56,6 +56,7 @@ def setup():
         q("insert into news(d,t,b,warn) values(%s,%s,%s,0)", (today(), "Открытие Zipok bot", "Выберите нужный чит во вкладке «Читы» и нажмите «Скачать»."))
         q("insert into news(d,t,b,warn) values(%s,%s,%s,0)", (today(), "Hidden временно не работает", "Как только заработает, статус изменится во вкладке «Статус»."))
         q("insert into news(d,t,b,warn) values(%s,%s,%s,1)", (today(), "Важно", "Во всех читах не используйте фаст лут, иначе бан."))
+    q("insert into cheats(name,status,date) values('Spoofer','ok',%s) on conflict (name) do nothing", (today(),))
 
 
 # ---------- меню и пользовательские сценарии ----------
