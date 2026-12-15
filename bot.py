@@ -47,6 +47,7 @@ def load_all():
 
 def setup():
     q("create table if not exists cheats(name text primary key, status text, date text)")
+    q("alter table cheats add column if not exists file_id text")
     q("create table if not exists news(id serial primary key, d text, t text, b text, warn integer default 0)")
     q("create table if not exists reviews(id serial primary key, uid bigint, name text, rating integer, text text, d text)")
     if not q("select 1 as x from cheats", mode="one"):
@@ -77,8 +78,21 @@ async def ask_review(m, c):
     await m.reply_text("Оцените от 1 до 5:", reply_markup=kb)
 
 
+async def send_cheat(m, key):
+    row = await aq("select name,status,file_id from cheats where lower(name)=%s", (key.lower(),), "one")
+    if not row:
+        return await m.reply_text("Такого чита нет.")
+    if row["status"] == "off":
+        return await m.reply_text(f"{row['name']} сейчас отключён. Следите за вкладкой «Статус».")
+    if not row["file_id"]:
+        return await m.reply_text("Файл пока не загружен. Напишите в «Помощь».")
+    await m.reply_document(row["file_id"], caption=f"{row['name']} ✅")
+
+
 async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
     arg = c.args[0] if c.args else ""
+    if arg.startswith("get_"):
+        return await send_cheat(u.message, arg[4:])
     if arg == "help":
         return await ask_help(u.message, c)
     if arg == "review":
@@ -132,6 +146,24 @@ def admin(f):
         if u.effective_user.id == ADMIN:
             return await f(u, c)
     return w
+
+
+@admin
+async def upload(u, c):
+    m = u.message
+    name = (m.caption or "").strip().lower()
+    row = await aq("select name from cheats where lower(name)=%s", (name,), "one")
+    if not row:
+        names = ", ".join(r["name"] for r in await aq("select name from cheats", mode="all"))
+        return await m.reply_text("Отправьте файл с подписью — названием чита. Есть: " + names)
+    await aq("update cheats set file_id=%s where name=%s", (m.document.file_id, row["name"]))
+    await m.reply_text(f"Файл для {row['name']} сохранён ✅")
+
+
+@admin
+async def files(u, c):
+    rows = await aq("select name, file_id is not null as has from cheats order by name", mode="all")
+    await u.message.reply_text("\n".join(f"{r['name']}: {'файл есть' if r['has'] else 'файла нет'}" for r in rows))
 
 
 @admin
@@ -197,6 +229,8 @@ async def admin_help(u, c):
         "/delnews номер — удалить новость\n"
         "/reviews — список отзывов\n"
         "/delreview номер — удалить отзыв\n"
+        "/files — у каких читов загружен файл\n"
+        "Загрузка чита: отправьте файл боту с подписью — названием чита.\n"
         "Заявки: отвечайте реплаем на сообщение с заявкой.")
 
 
@@ -229,6 +263,8 @@ async def main():
     app.add_handler(CommandHandler("delnews", delnews))
     app.add_handler(CommandHandler("reviews", reviews_list))
     app.add_handler(CommandHandler("delreview", delreview))
+    app.add_handler(CommandHandler("files", files))
+    app.add_handler(MessageHandler(filters.Document.ALL, upload))
     app.add_handler(CallbackQueryHandler(buttons))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text))
 
